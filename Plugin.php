@@ -32,12 +32,12 @@ require_once __DIR__ . '/Ban/Action.php';
  *
  * @package MiraiCore
  * @author 苏酷伊Sukuy
- * @version 1.2.0
+ * @version 1.2.1
  * @link https://www.sukuy.com
  */
 class MiraiCore_Plugin implements Typecho_Plugin_Interface
 {
-    const VERSION = '1.2.0';
+    const VERSION = '1.2.1';
     public static function activate()
     {
         MiraiCore_Ban_Service::ensureSchema();

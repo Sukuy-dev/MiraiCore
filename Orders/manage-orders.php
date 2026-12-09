@@ -57,9 +57,6 @@ if (!Mirai_payDbCheck()) {
             }
             
             if ($action === 'delete') {
-                if (!in_array($order['status'], ['pending', 'closed'], true)) {
-                    throw new \Exception('只能删除未支付或已关闭的订单');
-                }
                 $db->query($db->delete($ordersTable)->where('order_no = ?', $orderNo));
                 \Typecho\Widget::widget('Widget_Notice')->set(_t('订单已删除'), 'success');
             } elseif ($action === 'close') {
@@ -142,7 +139,7 @@ if (!Mirai_payDbCheck()) {
                             <div class="btn-group btn-drop">
                                 <button class="btn dropdown-toggle btn-s" type="button"><i class="sr-only">操作</i>选中项 <i class="i-caret-down"></i></button>
                                 <ul class="dropdown-menu">
-                                    <li><a lang="<?php _e('你确认要删除选中的订单吗？只能删除未支付或已关闭的订单。'); ?>" href="<?php $security->index('/action/mirai-orders?do=delete'); ?>"><?php _e('删除'); ?></a></li>
+                                    <li><a lang="<?php _e('你确认要删除选中的订单吗？删除后不可恢复！'); ?>" href="<?php $security->index('/action/mirai-orders?do=delete'); ?>"><?php _e('删除'); ?></a></li>
                                     <li><a lang="<?php _e('你确认要关闭选中的订单吗？只能关闭待支付的订单。'); ?>" href="<?php $security->index('/action/mirai-orders?do=close'); ?>"><?php _e('关闭'); ?></a></li>
                                 </ul>
                             </div>

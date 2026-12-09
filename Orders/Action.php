@@ -48,14 +48,14 @@ class MiraiCore_Orders_Action extends Typecho_Widget implements Widget_Interface
                 continue;
             }
             $order = $db->fetchRow($db->select('status')->from($ordersTable)->where('order_no = ?', $orderNo)->limit(1));
-            if ($order && in_array($order['status'], ['pending', 'closed'], true)) {
+            if ($order) {
                 $db->query($db->delete($ordersTable)->where('order_no = ?', $orderNo));
                 $deleteRows++;
             }
         }
 
         Typecho_Widget::widget('Widget_Notice')->set(
-            $deleteRows > 0 ? _t('订单已经被删除') : _t('没有订单被删除，只能删除未支付或已关闭的订单'),
+            $deleteRows > 0 ? _t('订单已经被删除') : _t('没有订单被删除'),
             $deleteRows > 0 ? 'success' : 'notice'
         );
     }
