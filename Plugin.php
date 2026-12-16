@@ -26,21 +26,24 @@ require_once __DIR__ . '/TagSlugStatus.php';
 require_once __DIR__ . '/Helper/UserSearch.php';
 require_once __DIR__ . '/Ban/Service.php';
 require_once __DIR__ . '/Ban/Action.php';
+require_once __DIR__ . '/Stats/Service.php';
+require_once __DIR__ . '/Stats/Action.php';
 
 /**
- * Mirai 未来主题核心组件
+ * Mirai 未来主题配套核心组件
  *
  * @package MiraiCore
  * @author 苏酷伊Sukuy
- * @version 1.2.1
+ * @version 1.2.2
  * @link https://www.sukuy.com
  */
 class MiraiCore_Plugin implements Typecho_Plugin_Interface
 {
-    const VERSION = '1.2.1';
+    const VERSION = '1.2.2';
     public static function activate()
     {
         MiraiCore_Ban_Service::ensureSchema();
+        MiraiCore_Stats_Service::ensureSchema();
 
         Typecho_Plugin::factory('Widget_Upload')->uploadHandle = array('MiraiCore_Plugin', 'uploadHandle');
         Typecho_Plugin::factory('Widget_Upload')->modifyHandle = array('MiraiCore_Plugin', 'modifyHandle');
@@ -77,6 +80,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
         Helper::addPanel($miraiMenuIndex, 'MiraiCore/OpenList/manage-openlist.php', 'OpenList资源', '管理OpenList资源配置', 'administrator');
         Helper::addPanel($miraiMenuIndex, 'MiraiCore/Sitemap/manage-sitemap.php', '网站地图', '管理网站地图', 'administrator');
         Helper::addPanel($miraiMenuIndex, 'MiraiCore/Crawler/manage-crawler.php', '爬虫记录', '查看爬虫访问记录', 'administrator');
+        Helper::addPanel($miraiMenuIndex, 'MiraiCore/Stats/manage-stats.php', '阅读统计', '查看文章阅读数据统计', 'administrator');
         Helper::addAction('links-submit', 'MiraiCore_Links_Action');
         Helper::addAction('miraicrawler-process', 'MiraiCore_Crawler_Action');
         Helper::addAction('miraicorerepairdb', 'MiraiCore_RepairDb_Action');
@@ -89,6 +93,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
         Helper::addAction('mirai-invite-codes', 'MiraiCore_InviteCode_Action');
         Helper::addAction('mirai-openlist', 'MiraiCore_OpenList_Action');
         Helper::addAction('mirai-ban', 'MiraiCore_Ban_Action');
+        Helper::addAction('mirai-stats', 'MiraiCore_Stats_Action');
 
         self::loadThemeFile('migration.php', 'common/mysql');
         if (function_exists('Mirai_checkDatabase')) {
@@ -124,6 +129,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
         Helper::removeAction('mirai-invite-codes');
         Helper::removeAction('mirai-openlist');
         Helper::removeAction('mirai-ban');
+        Helper::removeAction('mirai-stats');
     }
     
     public static function config(Typecho_Widget_Helper_Form $form){}
@@ -189,6 +195,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
     {
         MiraiCore_Auth::onArchiveFooter($archive);
         MiraiCore_OpenList_Action::renderAssets($archive);
+        MiraiCore_Stats_Service::renderBeacon($archive);
     }
 
     public static function handleAdminBegin()

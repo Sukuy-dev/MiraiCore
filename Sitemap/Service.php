@@ -362,7 +362,7 @@ class MiraiCore_Sitemap_Service
 
         if (self::boolValue($config['include_categories'])) {
             $rows = $db->fetchAll($db->select('mid', 'slug', 'name', 'count')->from('table.metas')->where('type = ?', 'category')->where('count > ?', 0)->order('mid', Typecho_Db::SORT_ASC));
-            $tree = self::getCategoryTree($db);
+            [$tree] = self::getCategoryTree($db);
             $list = [];
             foreach ($rows as $row) {
                 $mid = intval($row['mid']);
