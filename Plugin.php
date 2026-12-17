@@ -28,22 +28,26 @@ require_once __DIR__ . '/Ban/Service.php';
 require_once __DIR__ . '/Ban/Action.php';
 require_once __DIR__ . '/Stats/Service.php';
 require_once __DIR__ . '/Stats/Action.php';
+require_once __DIR__ . '/TwoFactor/Service.php';
+require_once __DIR__ . '/TwoFactor/Action.php';
+require_once __DIR__ . '/TwoFactor/Admin.php';
 
 /**
  * Mirai 未来主题配套核心组件
  *
  * @package MiraiCore
  * @author 苏酷伊Sukuy
- * @version 1.2.2
+ * @version 1.2.3
  * @link https://www.sukuy.com
  */
 class MiraiCore_Plugin implements Typecho_Plugin_Interface
 {
-    const VERSION = '1.2.2';
+    const VERSION = '1.2.3';
     public static function activate()
     {
         MiraiCore_Ban_Service::ensureSchema();
         MiraiCore_Stats_Service::ensureSchema();
+        MiraiCore_TwoFactor_Service::ensureSchema();
 
         Typecho_Plugin::factory('Widget_Upload')->uploadHandle = array('MiraiCore_Plugin', 'uploadHandle');
         Typecho_Plugin::factory('Widget_Upload')->modifyHandle = array('MiraiCore_Plugin', 'modifyHandle');
@@ -94,6 +98,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
         Helper::addAction('mirai-openlist', 'MiraiCore_OpenList_Action');
         Helper::addAction('mirai-ban', 'MiraiCore_Ban_Action');
         Helper::addAction('mirai-stats', 'MiraiCore_Stats_Action');
+        Helper::addAction('mirai-2fa', 'MiraiCore_TwoFactor_Action');
 
         self::loadThemeFile('migration.php', 'common/mysql');
         if (function_exists('Mirai_checkDatabase')) {
@@ -130,6 +135,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
         Helper::removeAction('mirai-openlist');
         Helper::removeAction('mirai-ban');
         Helper::removeAction('mirai-stats');
+        Helper::removeAction('mirai-2fa');
     }
     
     public static function config(Typecho_Widget_Helper_Form $form){}
@@ -162,6 +168,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
         MiraiCore_Ban_Service::guard();
         require_once __DIR__ . '/VIP/Action.php';
         MiraiCore_Auth::blockNativeRegister();
+        MiraiCore_TwoFactor_Admin::handleIndexBegin();
         MiraiCore_VIP_Action::interceptIndexBegin();
         MiraiCore_Balance_Action::interceptIndexBegin();
 
@@ -204,6 +211,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
         MiraiCore_UserSearch::register();
         MiraiCore_Auth::blockNativeRegister();
         MiraiCore_Auth::interceptAdminAccess();
+        MiraiCore_TwoFactor_Admin::handleAdminBegin();
         if (self::isActionRequest()) {
             return;
         }
@@ -219,6 +227,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
         MiraiCore_VIP_Action::renderFooter();
         MiraiCore_Balance_Action::renderFooter();
         MiraiCore_OpenList_Action::renderAssets();
+        MiraiCore_TwoFactor_Admin::renderFooter();
     }
 
     public static function renderHeader($header)
@@ -236,41 +245,24 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
         $adminPath = '/' . trim((string)__TYPECHO_ADMIN_DIR__, '/');
         if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_NAME']) && strpos((string)$_SERVER['SCRIPT_NAME'], $adminPath . '/') !== false) {
             $options = Typecho_Widget::widget('Widget_Options');
-            $groupUrl = MiraiCore_About::getGroupUrl();
             $security = Typecho_Widget::widget('Widget_Security');
-            $repairToken = $security->getToken('miraicorerepairdb');
-            $rawRedirect = isset($_SERVER['REQUEST_URI']) ? (string)$_SERVER['REQUEST_URI'] : $adminPath . '/';
-            $redirect = $rawRedirect;
-            if (strpos($redirect, $adminPath . '/') !== 0) {
-                $redirect = $adminPath . '/';
-            }
-            $redirect = preg_replace('/[\x00-\x1f]/', '', $redirect);
             $actionBase = rtrim((string)$options->index, '/');
             if ($actionBase === '' || strpos($actionBase, 'index.php') === false) {
                 $actionBase = rtrim((string)$options->siteUrl, '/') . '/index.php';
             }
-            $repairUrl = $actionBase . '/action/miraicorerepairdb?_token=' . rawurlencode($repairToken) . '&redirect=' . rawurlencode($redirect) . '&ajax=1';
-            $themeVersion = MiraiCore_About::getThemeVersion();
-            $pluginVersion = self::VERSION;
             $updateCheckUrl = $actionBase . '/action/mirai-update?do=check-update';
             $updateDoUrl = $actionBase . '/action/mirai-update?do=do-update';
             $updateToken = $security->getToken('mirai-update');
 
             $builder = '(function(){' .
-                'window.MIRAI_CORE_REPAIR_DB_URL=\'' . $repairUrl . '\';' .
-                'window.MIRAI_CORE_HEADER_BUILDER=function(){' .
-                'return \'<div class="mirai-config-header"><div class="mirai-header-right">\' +' .
-                '\'<span class="mirai-badge is-gray"><i class="ri-information-line"></i> 主题 v' . $themeVersion . '</span>\' +' .
-                '\'<span class="mirai-badge is-gray"><i class="ri-plug-line"></i> 插件 v' . $pluginVersion . '</span>\' +' .
-                '\'<a href="javascript:;" class="mirai-badge is-blue js-mirai-check-update"><i class="ri-refresh-line"></i> 检查插件更新</a>\' +' .
-                '\'<a href="javascript:;" class="mirai-badge is-green js-mirai-repair-db"><i class="ri-database-2-line"></i> 修复数据表</a>\' +' .
-                '\'<a href="' . $groupUrl . '" target="_blank" class="mirai-badge is-purple"><i class="ri-qq-line"></i> 加入交流群</a>\' +' .
-                '\'</div></div><p class="mirai-config-tip"></p>\';' .
-                '};' .
                 'window.MIRAI_UPDATE_CONFIG={checkUrl:\'' . $updateCheckUrl . '\',doUrl:\'' . $updateDoUrl . '\',token:\'' . $updateToken . '\'};' .
             '})();';
 
             $jsUrl = defined('__TYPECHO_PLUGIN_URL__') ? __TYPECHO_PLUGIN_URL__ . '/MiraiCore/assets/js/update.js' : '/usr/plugins/MiraiCore/assets/js/update.js';
+            $jsVersion = @filemtime(__DIR__ . '/assets/js/update.js');
+            if ($jsVersion) {
+                $jsUrl .= '?v=' . rawurlencode((string)$jsVersion);
+            }
 
             echo '<script>' . $builder . '</script>';
             echo '<script src="' . $jsUrl . '"></script>';
