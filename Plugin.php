@@ -37,12 +37,12 @@ require_once __DIR__ . '/TwoFactor/Admin.php';
  *
  * @package MiraiCore
  * @author 苏酷伊Sukuy
- * @version 1.2.3
+ * @version 1.2.4
  * @link https://www.sukuy.com
  */
 class MiraiCore_Plugin implements Typecho_Plugin_Interface
 {
-    const VERSION = '1.2.3';
+    const VERSION = '1.2.4';
     public static function activate()
     {
         MiraiCore_Ban_Service::ensureSchema();
