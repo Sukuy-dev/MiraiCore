@@ -11,7 +11,14 @@ class MiraiCore_Database_Service
             Mirai_checkDatabase();
         }
         $after = self::getSchemaSnapshot();
-        return self::summarizeSchemaChanges($before, $after);
+        $changes = self::summarizeSchemaChanges($before, $after);
+        if (class_exists('MiraiCore_Logs_Hook')) {
+            MiraiCore_Logs_Hook::addEvent('db_repair', [
+                'changes_count' => count($changes),
+                'changes' => array_slice($changes, 0, 50),
+            ]);
+        }
+        return $changes;
     }
 
     public static function checkOnAdminLogin()

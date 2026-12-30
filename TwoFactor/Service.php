@@ -308,6 +308,10 @@ class MiraiCore_TwoFactor_Service
         unset($_SESSION[self::SESSION_SETUP_KEY]);
         self::clearTrustedDeviceCookie();
 
+        if (class_exists('MiraiCore_Logs_Hook')) {
+            MiraiCore_Logs_Hook::addEvent('2fa_enabled', ['uid' => $uid]);
+        }
+
         return [
             'success' => true,
             'msg' => '双因素认证已开启',
@@ -439,6 +443,10 @@ class MiraiCore_TwoFactor_Service
         );
         self::clearTrustedDeviceCookie();
 
+        if (class_exists('MiraiCore_Logs_Hook')) {
+            MiraiCore_Logs_Hook::addEvent('2fa_disabled', ['uid' => $uid]);
+        }
+
         return ['success' => true, 'msg' => '已关闭双因素认证'];
     }
 
@@ -469,7 +477,7 @@ class MiraiCore_TwoFactor_Service
             return 0;
         }
 
-        return (int)$db->query(
+        $affected = (int)$db->query(
             $db->update('table.mirai_2fa')
                 ->rows([
                     'enabled' => 0,
@@ -480,6 +488,23 @@ class MiraiCore_TwoFactor_Service
                 ])
                 ->where('uid IN ?', $targets)
         );
+        if (class_exists('MiraiCore_Logs_Hook')) {
+            MiraiCore_Logs_Hook::addEvent('2fa_admin_reset', [
+                'operator_uid' => $operatorUid,
+                'target_uids' => $targets,
+                'affected' => $affected,
+            ]);
+            MiraiCore_Logs_Hook::setMeta([
+                'source' => 'theme_admin',
+                'module' => 'two_factor',
+                'action' => 'admin_reset',
+                'level' => 'info',
+                'target_type' => 'user',
+                'target_id' => implode(',', array_slice($targets, 0, 10)),
+                'message' => "管理员重置 {$affected} 个用户的双因素认证",
+            ]);
+        }
+        return $affected;
     }
 
     public static function verifyUserPassword(int $uid, string $password): bool

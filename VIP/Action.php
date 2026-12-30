@@ -45,6 +45,7 @@ class MiraiCore_VIP_Action extends Typecho_Widget implements Widget_Interface_Do
 
                     if ($uid > 0) {
                         $db = Typecho_Db::get();
+                        $beforeVip = $db->fetchRow($db->select('vip_level', 'vip_exp_date', 'vip_type')->from('table.users')->where('uid = ?', $uid)->limit(1));
                         $vipUpdate = [
                             'vip_level' => $vipLevel,
                             'vip_exp_date' => $vipExpDate,
@@ -54,6 +55,19 @@ class MiraiCore_VIP_Action extends Typecho_Widget implements Widget_Interface_Do
                             $vipUpdate['vip_trial_used'] = 1;
                         }
                         $db->query($db->update('table.users')->rows($vipUpdate)->where('uid = ?', $uid));
+                        if (class_exists('MiraiCore_Logs_Hook')) {
+                            $changed = !$beforeVip
+                                || (int)($beforeVip['vip_level'] ?? 0) !== $vipLevel
+                                || (string)($beforeVip['vip_exp_date'] ?? '') !== $vipExpDate
+                                || (string)($beforeVip['vip_type'] ?? '') !== $vipUpdate['vip_type'];
+                            if ($changed) {
+                                MiraiCore_Logs_Hook::addEvent('admin_vip_update', [
+                                    'target_uid' => $uid,
+                                    'before' => $beforeVip ?: [],
+                                    'after' => $vipUpdate,
+                                ]);
+                            }
+                        }
                         if (function_exists('Mirai_vipClearCache')) {
                             Mirai_vipClearCache($uid);
                         }

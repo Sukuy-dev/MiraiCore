@@ -72,6 +72,25 @@ class MiraiCore_Ban_Service
         }
 
         $message = self::buildMessage($user->banned_reason);
+        if (class_exists('MiraiCore_Logs_Hook')) {
+            MiraiCore_Logs_Hook::logEvent(
+                'user_center',
+                'user_ban',
+                'blocked_access',
+                '已封禁用户尝试访问被拦截：' . $message,
+                [
+                    'level' => 'info',
+                    'status' => 'failed',
+                    'uid' => (int)$user->uid,
+                    'username' => (string)$user->name,
+                    'screen_name' => (string)$user->screenName,
+                    'user_group' => (string)$user->group,
+                    'http_code' => 403,
+                    'target_type' => 'user',
+                    'target_id' => (string)(int)$user->uid,
+                ]
+            );
+        }
         $user->logout();
         http_response_code(403);
 
@@ -111,7 +130,7 @@ class MiraiCore_Ban_Service
         }
 
         $db = Typecho_Db::get();
-        return $db->query($db->update('table.users')
+        $affected = $db->query($db->update('table.users')
             ->rows([
                 'banned' => 1,
                 'banned_reason' => $reason,
@@ -120,6 +139,24 @@ class MiraiCore_Ban_Service
             ])
             ->where('uid IN ?', $targets)
             ->where('banned = ?', 0));
+        if (class_exists('MiraiCore_Logs_Hook')) {
+            MiraiCore_Logs_Hook::addEvent('user_ban', [
+                'operator_uid' => (int)$operatorUid,
+                'target_uids' => $targets,
+                'reason' => (string)$reason,
+                'affected' => (int)$affected,
+            ]);
+            MiraiCore_Logs_Hook::setMeta([
+                'source' => 'theme_admin',
+                'module' => 'user_ban',
+                'action' => 'ban',
+                'level' => 'info',
+                'target_type' => 'user',
+                'target_id' => implode(',', array_slice($targets, 0, 10)),
+                'message' => '封禁用户 ' . (int)$affected . ' 人' . ($reason !== '' ? "，原因：{$reason}" : ''),
+            ]);
+        }
+        return $affected;
     }
 
     public static function unban(array $uids, $operatorUid)
@@ -131,10 +168,27 @@ class MiraiCore_Ban_Service
         }
 
         $db = Typecho_Db::get();
-        return $db->query($db->update('table.users')
+        $affected = $db->query($db->update('table.users')
             ->rows(['banned' => 0, 'banned_reason' => '', 'banned_time' => 0])
             ->where('uid IN ?', $targets)
             ->where('banned = ?', 1));
+        if (class_exists('MiraiCore_Logs_Hook')) {
+            MiraiCore_Logs_Hook::addEvent('user_unban', [
+                'operator_uid' => (int)$operatorUid,
+                'target_uids' => $targets,
+                'affected' => (int)$affected,
+            ]);
+            MiraiCore_Logs_Hook::setMeta([
+                'source' => 'theme_admin',
+                'module' => 'user_ban',
+                'action' => 'unban',
+                'level' => 'info',
+                'target_type' => 'user',
+                'target_id' => implode(',', array_slice($targets, 0, 10)),
+                'message' => '解封用户 ' . (int)$affected . ' 人',
+            ]);
+        }
+        return $affected;
     }
 
     public static function renderManageUsersActions()

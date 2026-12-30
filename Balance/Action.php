@@ -40,6 +40,15 @@ class MiraiCore_Balance_Action extends Typecho_Widget implements Widget_Interfac
                             if ($diff != 0) {
                                 $remark = !empty($balanceRemark) ? $balanceRemark : '管理员直接设置';
                                 Mirai_payAdjustBalance($uid, $diff, $diff > 0 ? 'admin_add' : 'admin_sub', $remark);
+                                if (class_exists('MiraiCore_Logs_Hook')) {
+                                    MiraiCore_Logs_Hook::addEvent('admin_balance_update', [
+                                        'target_uid' => $uid,
+                                        'before' => $currentBalance,
+                                        'after' => $newBalance,
+                                        'diff' => $diff,
+                                        'remark' => $remark,
+                                    ]);
+                                }
                             }
                         }
                     }

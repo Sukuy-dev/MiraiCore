@@ -31,23 +31,28 @@ require_once __DIR__ . '/Stats/Action.php';
 require_once __DIR__ . '/TwoFactor/Service.php';
 require_once __DIR__ . '/TwoFactor/Action.php';
 require_once __DIR__ . '/TwoFactor/Admin.php';
+require_once __DIR__ . '/Logs/Service.php';
+require_once __DIR__ . '/Logs/Hook.php';
+require_once __DIR__ . '/Logs/Action.php';
 
 /**
  * Mirai 未来主题配套核心组件
  *
  * @package MiraiCore
  * @author 苏酷伊Sukuy
- * @version 1.2.4
+ * @version 1.2.5
  * @link https://www.sukuy.com
  */
 class MiraiCore_Plugin implements Typecho_Plugin_Interface
 {
-    const VERSION = '1.2.4';
+    const VERSION = '1.2.5';
     public static function activate()
     {
         MiraiCore_Ban_Service::ensureSchema();
         MiraiCore_Stats_Service::ensureSchema();
         MiraiCore_TwoFactor_Service::ensureSchema();
+        MiraiCore_Logs_Service::ensureSchema();
+        MiraiCore_Logs_Hook::registerPluginHooks();
 
         Typecho_Plugin::factory('Widget_Upload')->uploadHandle = array('MiraiCore_Plugin', 'uploadHandle');
         Typecho_Plugin::factory('Widget_Upload')->modifyHandle = array('MiraiCore_Plugin', 'modifyHandle');
@@ -85,6 +90,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
         Helper::addPanel($miraiMenuIndex, 'MiraiCore/Sitemap/manage-sitemap.php', '网站地图', '管理网站地图', 'administrator');
         Helper::addPanel($miraiMenuIndex, 'MiraiCore/Crawler/manage-crawler.php', '爬虫记录', '查看爬虫访问记录', 'administrator');
         Helper::addPanel($miraiMenuIndex, 'MiraiCore/Stats/manage-stats.php', '阅读统计', '查看文章阅读数据统计', 'administrator');
+        Helper::addPanel($miraiMenuIndex, 'MiraiCore/Logs/manage-logs.php', '操作日志', '查看并管理主题、后台及用户中心全部日志', 'administrator');
         Helper::addAction('links-submit', 'MiraiCore_Links_Action');
         Helper::addAction('miraicrawler-process', 'MiraiCore_Crawler_Action');
         Helper::addAction('miraicorerepairdb', 'MiraiCore_RepairDb_Action');
@@ -99,6 +105,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
         Helper::addAction('mirai-ban', 'MiraiCore_Ban_Action');
         Helper::addAction('mirai-stats', 'MiraiCore_Stats_Action');
         Helper::addAction('mirai-2fa', 'MiraiCore_TwoFactor_Action');
+        Helper::addAction('mirai-logs', 'MiraiCore_Logs_Action');
 
         self::loadThemeFile('migration.php', 'common/mysql');
         if (function_exists('Mirai_checkDatabase')) {
@@ -136,6 +143,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
         Helper::removeAction('mirai-ban');
         Helper::removeAction('mirai-stats');
         Helper::removeAction('mirai-2fa');
+        Helper::removeAction('mirai-logs');
     }
     
     public static function config(Typecho_Widget_Helper_Form $form){}
@@ -145,6 +153,24 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
     public static function handleLogout()
     {
         $user = Typecho_Widget::widget('Widget_User');
+        if ($user->hasLogin()) {
+            MiraiCore_Logs_Hook::logEvent(
+                'user_center',
+                'auth',
+                'logout',
+                '用户退出登录：' . (string)$user->name,
+                [
+                    'level' => 'info',
+                    'status' => 'success',
+                    'uid' => (int)$user->uid,
+                    'username' => (string)$user->name,
+                    'screen_name' => (string)$user->screenName,
+                    'user_group' => (string)$user->group,
+                    'target_type' => 'user',
+                    'target_id' => (string)(int)$user->uid,
+                ]
+            );
+        }
         $user->logout();
         if (session_status() === PHP_SESSION_ACTIVE) {
             $miraiKeys = array_filter(array_keys($_SESSION), function($k) {
@@ -165,6 +191,7 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
 
     public static function interceptIndexBegin()
     {
+        MiraiCore_Logs_Hook::bootstrap('index');
         MiraiCore_Ban_Service::guard();
         require_once __DIR__ . '/VIP/Action.php';
         MiraiCore_Auth::blockNativeRegister();
@@ -207,11 +234,16 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
 
     public static function handleAdminBegin()
     {
+        MiraiCore_Logs_Hook::bootstrap('admin');
         MiraiCore_Ban_Service::guard();
         MiraiCore_UserSearch::register();
         MiraiCore_Auth::blockNativeRegister();
         MiraiCore_Auth::interceptAdminAccess();
         MiraiCore_TwoFactor_Admin::handleAdminBegin();
+        $user = Typecho_Widget::widget('Widget_User');
+        if ($user->hasLogin() && $user->pass('administrator', true)) {
+            MiraiCore_Logs_Service::ensureRegistered();
+        }
         if (self::isActionRequest()) {
             return;
         }
@@ -322,7 +354,17 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
     {
         self::loadThemeFile('functions.php', 'common');
         if (self::loadThemeFile('upload.php', 'modules') && function_exists('Mirai_uploadHandle')) {
-            return Mirai_uploadHandle($file);
+            $result = Mirai_uploadHandle($file);
+            if (class_exists('MiraiCore_Logs_Hook')) {
+                MiraiCore_Logs_Hook::addEvent('mirai_upload', [
+                    'name' => isset($file['name']) ? (string)$file['name'] : '',
+                    'size' => isset($file['size']) ? (int)$file['size'] : 0,
+                    'mime' => isset($file['mime']) ? (string)$file['mime'] : '',
+                    'ok' => $result !== false,
+                    'path' => is_array($result) ? (string)($result['path'] ?? '') : '',
+                ]);
+            }
+            return $result;
         }
         return false;
     }
@@ -331,7 +373,15 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
     {
         self::loadThemeFile('functions.php', 'common');
         if (self::loadThemeFile('upload.php', 'modules') && function_exists('Mirai_modifyHandle')) {
-            return Mirai_modifyHandle($content, $file);
+            $result = Mirai_modifyHandle($content, $file);
+            if (class_exists('MiraiCore_Logs_Hook')) {
+                MiraiCore_Logs_Hook::addEvent('mirai_upload_modify', [
+                    'cid' => is_array($content) ? (int)($content['cid'] ?? 0) : 0,
+                    'name' => isset($file['name']) ? (string)$file['name'] : '',
+                    'ok' => $result !== false,
+                ]);
+            }
+            return $result;
         }
         return false;
     }
@@ -340,7 +390,15 @@ class MiraiCore_Plugin implements Typecho_Plugin_Interface
     {
         self::loadThemeFile('functions.php', 'common');
         if (self::loadThemeFile('upload.php', 'modules') && function_exists('Mirai_deleteHandle')) {
-            return Mirai_deleteHandle($content);
+            $result = Mirai_deleteHandle($content);
+            if (class_exists('MiraiCore_Logs_Hook')) {
+                MiraiCore_Logs_Hook::addEvent('mirai_upload_delete', [
+                    'cid' => is_array($content) ? (int)($content['cid'] ?? 0) : 0,
+                    'path' => is_array($content) ? (string)($content['attachment']->path ?? '') : '',
+                    'ok' => (bool)$result,
+                ]);
+            }
+            return $result;
         }
         return false;
     }

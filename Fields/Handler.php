@@ -47,6 +47,12 @@ class MiraiCore_Fields_Handler
             self::saveContentsExtensions($cid, $fields);
             self::saveEdkData($cid, $fields);
             self::cleanupTypechoFields($cid);
+            if (class_exists('MiraiCore_Logs_Hook')) {
+                MiraiCore_Logs_Hook::addEvent('mirai_fields_save', [
+                    'cid' => (int)$cid,
+                    'field_keys' => array_keys($fields),
+                ]);
+            }
         }
         MiraiCore_Sitemap_Service::markDirty();
         MiraiCore_Sitemap_Service::autoBuildIfNeeded(false);
